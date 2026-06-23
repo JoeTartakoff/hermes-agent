@@ -5179,7 +5179,8 @@ class DiscordAdapter(BasePlatformAdapter):
         # in a thread where the bot has already participated.
         #
         # Config (all settable via discord.* in config.yaml or DISCORD_* env vars):
-        #   discord.require_mention: Require @mention in server channels (default: true)
+        #   discord.require_mention: Require @mention in server channels (default: true).
+        #     When false, the bot may respond in normal channels without @mention.
         #   discord.free_response_channels: Channel IDs where bot responds without mention
         #   discord.ignored_channels: Channel IDs where bot NEVER responds (even when mentioned)
         #   discord.allowed_channels: If set, bot ONLY responds in these channels (whitelist)
