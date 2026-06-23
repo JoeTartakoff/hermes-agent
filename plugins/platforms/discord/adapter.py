@@ -184,8 +184,60 @@ def _summarize_auto_thread_name(message_text: str, max_length: int = 80) -> str:
         return "스레드 자동 응답 구현 방식"
     if re.search(r"(?:스레드|쓰레드).*(?:제목|이름).*(?:요약|바꾸|설정)", text):
         return "스레드 제목 자동 요약"
+    if re.search(r"(?:메시지|메세지).*(?:요약).*(?:스레드|쓰레드).*(?:제목|이름)", text) or re.search(
+        r"(?:스레드|쓰레드).*(?:제목|이름).*(?:메시지|메세지).*(?:요약)", text
+    ):
+        return "메시지 기반 스레드 제목 요약"
     if re.search(r"(?:푸쉬|푸시|push)", lowered):
         return "Git 푸시 테스트"
+
+    if re.search(r"[가-힣]", text):
+        # Lightweight Korean fallback: remove assistant-directed filler and
+        # verb endings so generic messages become short topic labels instead of
+        # raw sentence copies.  Keep it deterministic and dependency-free for
+        # the hot Discord event path.
+        korean = text.replace("메세지", "메시지")
+        korean = re.sub(r"[.!?。！？]+", " ", korean)
+        stopwords = {
+            "아니",
+            "지금",
+            "혹시",
+            "저기",
+            "내가",
+            "네가",
+            "니가",
+            "너가",
+            "그걸",
+            "이걸",
+            "그거",
+            "이거",
+            "좀",
+            "제발",
+            "확인",
+            "확인하게",
+            "확인하려고",
+            "하는",
+            "거야",
+            "거냐",
+            "거죠",
+            "해줘",
+            "해주세요",
+            "해줄래",
+        }
+        tokens: list[str] = []
+        for token in korean.split():
+            token = token.strip(" -—:,.!?\t\n")
+            token = re.sub(r"(?:했는데|하는데|했는지|하는지|됐는지|되었는지|되는지)$", "", token)
+            token = re.sub(r"(?:하게|하려고|해줘|해주세요|해줄래|만들게)$", "", token)
+            token = token.strip(" -—:,.!?\t\n")
+            if not token or token in stopwords:
+                continue
+            tokens.append(token)
+        if tokens:
+            title = " ".join(tokens[:7])
+            if len(title) > max_length:
+                title = title[: max_length - 3].rstrip(" -—:,.!?\t\n") + "..."
+            return title
 
     # Use the first sentence/clause as the source material, then remove common
     # assistant-directed request preambles so the title starts with the task.

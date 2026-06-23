@@ -27,6 +27,25 @@ def test_summarizes_korean_thread_implementation_question():
     assert len(title) <= 80
 
 
+def test_summarizes_generic_korean_restart_test_message():
+    raw = "지금 게이트웨이 리스타트 했는데 수정사항 저장됐는지 확인하게 테스트 하는 거야"
+
+    title = _summarize_auto_thread_name(raw)
+
+    assert title == "게이트웨이 리스타트 수정사항 저장 테스트"
+    assert title not in raw
+    assert len(title) <= 80
+
+
+def test_summarizes_korean_message_to_thread_title_request():
+    raw = "아니 제목 바뀌는 거 적용 안 됐는데? 내가 메세지를 보내면 그걸 요약해서 스레드 제목으로 만들게 해줘."
+
+    title = _summarize_auto_thread_name(raw)
+
+    assert title == "메시지 기반 스레드 제목 요약"
+    assert len(title) <= 80
+
+
 @pytest.mark.asyncio
 async def test_auto_create_thread_uses_summarized_title():
     class FakeThread:
