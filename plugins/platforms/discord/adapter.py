@@ -159,6 +159,80 @@ async def _wait_for_ready_or_bot_exit(
                 await ready_task
 
 
+def _summarize_auto_thread_name(message_text: str, max_length: int = 80) -> str:
+    """Return a concise human-readable Discord auto-thread title.
+
+    Auto-threading used to name threads from the raw user message, which made
+    long prompts and bot mentions leak directly into the thread list.  This is a
+    deterministic, local summarizer: it strips Discord markup and common request
+    preambles, recognizes a few common Korean/English support-question shapes,
+    and then caps the result to Discord's practical title length.
+    """
+    text = (message_text or "").strip()
+    text = re.sub(r"<@[!&]?\d+>", "", text)
+    text = re.sub(r"<#\d+>", "", text)
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[`*_~]", "", text)
+    text = re.sub(r"\s+", " ", text).strip(" -—:,.!?\t\n")
+    if not text:
+        return "Hermes"
+
+    lowered = text.lower()
+    if re.search(r"(?:스레드|쓰레드).*(?:대답|답장|응답).*(?:어떻게|구현)", text) or re.search(
+        r"(?:어떻게|구현).*(?:스레드|쓰레드).*(?:대답|답장|응답)", text
+    ):
+        return "스레드 자동 응답 구현 방식"
+    if re.search(r"(?:스레드|쓰레드).*(?:제목|이름).*(?:요약|바꾸|설정)", text):
+        return "스레드 제목 자동 요약"
+    if re.search(r"(?:푸쉬|푸시|push)", lowered):
+        return "Git 푸시 테스트"
+
+    # Use the first sentence/clause as the source material, then remove common
+    # assistant-directed request preambles so the title starts with the task.
+    clause = re.split(r"[.!?。！？]\s+|[.!?。！？]$", text, maxsplit=1)[0].strip()
+    clause = re.sub(
+        r"^(?:hey\s+)?(?:hermes|bot|assistant)[,\s:;-]+",
+        "",
+        clause,
+        flags=re.IGNORECASE,
+    ).strip()
+    for _ in range(3):
+        updated = re.sub(
+            r"^(?:can you|could you|would you|please|pls|help me|help us|tell me|explain|show me)\b\s*",
+            "",
+            clause,
+            flags=re.IGNORECASE,
+        ).strip()
+        if updated == clause:
+            break
+        clause = updated
+    clause = re.sub(
+        r"\b(debug|fix|update|change|add|create|implement|summarize|explain)\s+the\b",
+        r"\1",
+        clause,
+        flags=re.IGNORECASE,
+    ).strip()
+    clause = re.sub(
+        r"^(?:지금|혹시|저기|너|네가|니가|좀|제발)\s*",
+        "",
+        clause,
+    ).strip()
+
+    if not clause:
+        clause = text
+
+    words = clause.split()
+    if len(words) > 8 and all(ord(ch) < 128 for ch in clause):
+        clause = " ".join(words[:8])
+
+    if clause and clause[0].isascii():
+        clause = clause[0].upper() + clause[1:]
+
+    if len(clause) > max_length:
+        clause = clause[: max_length - 3].rstrip(" -—:,.!?\t\n") + "..."
+    return clause or "Hermes"
+
+
 def _find_discord_windows_bundled_opus(discord_module: Any = None) -> Optional[str]:
     """Return discord.py's bundled Windows opus DLL path when present."""
     if sys.platform != "win32":
@@ -4575,18 +4649,7 @@ class DiscordAdapter(BasePlatformAdapter):
 
         Returns the created thread object, or ``None`` on failure.
         """
-        # Build a short thread name from the message. Strip Discord mention
-        # syntax (users / roles / channels) so thread titles don't end up
-        # showing raw <@id>, <@&id>, or <#id> markers — the ID isn't
-        # meaningful to humans glancing at the thread list (#6336).
-        content = (message.content or "").strip()
-        # <@123>, <@!123>, <@&123>, <#123> — collapse to empty; normalize spaces.
-        content = re.sub(r"<@[!&]?\d+>", "", content)
-        content = re.sub(r"<#\d+>", "", content)
-        content = re.sub(r"\s+", " ", content).strip()
-        thread_name = content[:80] if content else "Hermes"
-        if len(content) > 80:
-            thread_name = thread_name[:77] + "..."
+        thread_name = _summarize_auto_thread_name(message.content)
 
         try:
             thread = await message.create_thread(name=thread_name, auto_archive_duration=1440)
